@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>META VISION</title>
+    <style>
+        @font-face {
+            font-family: "pretendard";
+            src: url(pretendard.woff2) format("woff2");
+            font-display: normal;
+        }
+
+        :root {
+            --scaleFactor: 0.8;
+            --Dvh: calc(100svh * 12 / 23 * var(--scaleFactor));
+            --D: min(460px, 50vw, var(--Dvh));
+            --GAP: calc(var(--D) * 2 / 3);
+            --BTN: calc(var(--D) * 0.25);
+            --LOGO: clamp(36px, calc(var(--D)*0.12), 54px);
+            --CARD-R: clamp(10px, calc(var(--D)*0.04), 18px);
+            --CARD-W: clamp(300px, calc(var(--D)*1.3), 780px);
+            --RESULT-GAP: calc(var(--D)*0.3);
+            --CANCEL: var(--BTN);
+            --bg: #ffffff;
+            --text: #111;
+            --muted: #6b7280;
+            --card: #f4f4f4;
+            --border: #e3e3e3;
+            --toast-bg: #e11d48;
+            --toast-text: #fff;
+            --toast-shadow: rgba(0, 0, 0, .18);
+        }
+
+        * {
+            box-sizing: border-box;
+            font-family: 'pretendard', sans-serif;
+            font-synthesis-weight: none;
+        }
+
+        html,
+        body {
+            height: 100%;
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.55;
+            -webkit-font-smoothing: antialiased;
+            overflow: hidden;
+            view-transition-name: none;
+        }
+
+        .stage-grid {
+            display: grid;
+            grid-template-rows: 1fr auto var(--GAP) auto 1fr;
+            justify-items: center;
+            align-items: center;
+            height: 100svh;
+            padding-inline: 12px;
+        }
+
+        #cameraStep[aria-hidden="true"] {
+            display: none;
+        }
+
+        .preview {
+            width: var(--D);
+            height: var(--D);
+            border-radius: 50%;
+            overflow: hidden;
+            background: #000;
+            border: none;
+            view-transition-name: previewPair;
+            contain: paint;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        video.mirror {
+            transform: scaleX(-1);
+        }
+
+        .icon-btn {
+            width: var(--BTN);
+            height: var(--BTN);
+            display: inline-block;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .icon-btn img {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        #resultStep[aria-hidden="true"] {
+            display: none;
+        }
+
+        .result-card {
+            height: var(--D);
+            width: var(--CARD-W);
+            border: none;
+            border-radius: var(--CARD-R);
+            background: var(--card);
+            display: grid;
+            grid-template-columns: minmax(140px, calc(var(--D)*0.42)) 1fr;
+            gap: clamp(12px, calc(var(--D)*0.06), 24px);
+            align-items: center;
+            padding: clamp(12px, calc(var(--D)*0.06), 24px);
+            view-transition-name: previewPair;
+            contain: paint;
+        }
+
+        .photo {
+            width: 100%;
+            aspect-ratio: 1/1;
+            border-radius: 50%;
+            object-fit: cover;
+            background: #000;
+            border: none;
+        }
+
+        .age-line {
+            font-size: clamp(16px, calc(var(--D)*0.06), 26px);
+            font-weight: 800;
+            margin: 0;
+            text-align: center;
+            line-height: 1.6;
+        }
+
+        .age-number {
+            display: inline-block;
+            font-size: 1.5em;
+            margin-block: 6px;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        ::view-transition-old(previewPair),
+        ::view-transition-new(previewPair) {
+            animation-duration: 280ms;
+            animation-timing-function: ease;
+        }
+
+        .fade-enter {
+            opacity: .001;
+            transform: translateY(6px);
+        }
+
+        .fade-enter-active {
+            opacity: 1;
+            transform: none;
+            transition: opacity .24s ease, transform .24s ease;
+        }
+
+        #toast {
+            position: fixed;
+            top: calc(10px + env(safe-area-inset-top, 0px));
+            left: 50%;
+            transform: translate(-50%, -10px) scale(.98);
+            padding: 10px 14px;
+            border-radius: 14px;
+            background: var(--toast-bg);
+            color: var(--toast-text);
+            font-weight: 700;
+            box-shadow: 0 8px 18px var(--toast-shadow);
+            z-index: 9999;
+            opacity: 0;
+            pointer-events: none;
+            will-change: transform, opacity;
+        }
+
+        #toast.show {
+            animation: toast-enter 320ms ease forwards;
+        }
+
+        #toast.hide {
+            animation: toast-exit 240ms ease forwards;
+        }
+
+        @keyframes toast-enter {
+            from {
+                opacity: 0;
+                transform: translate(-50%, -14px) scale(.98);
+            }
+
+            to {
+                opacity: 1;
+                transform: translate(-50%, 0) scale(1);
+            }
+        }
+
+        @keyframes toast-exit {
+            from {
+                opacity: 1;
+                transform: translate(-50%, 0) scale(1);
+            }
+
+            to {
+                opacity: 0;
+                transform: translate(-50%, -10px) scale(.98);
+            }
+        }
+
+        @media (prefers-reduced-motion:reduce) {
+
+            #toast.show,
+            #toast.hide {
+                animation-duration: 1ms;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+    <section id="cameraStep" aria-hidden="false">
+        <div class="stage-grid">
+            <div></div>
+            <div class="preview"><video id="video" class="mirror" autoplay playsinline></video></div>
+            <div></div>
+
+            <span id="snapBtn" class="icon-btn" role="button" tabindex="0">
+                <img src="./snap.svg">
+            </span>
+
+            <div></div>
+        </div>
+        <canvas id="frameCanvas" class="hidden"></canvas>
+    </section>
+
+    <section id="resultStep" aria-hidden="true">
+        <div class="stage-grid">
+            <div></div>
+
+            <div class="result-card">
+                <img id="faceThumb" class="photo">
+                <div class="meta">
+                    <p id="ageText" class="age-line"></p>
+                </div>
+            </div>
+
+            <div></div>
+
+            <span id="retakeBtn" class="icon-btn" role="button" tabindex="0">
+                <img src="./retake.svg">
+            </span>
+
+            <div></div>
+        </div>
+    </section>
+
+    <script src="./lib/face-api.min.js"></script>
+    <script>
+        const $ = (s) => document.querySelector(s);
+        const on = (el, evt, fn) => el.addEventListener(evt, fn);
+
+        const cameraStep = $("#cameraStep");
+        const resultStep = $("#resultStep");
+        const video = $("#video");
+        const frameCanvas = $("#frameCanvas");
+        const faceThumb = $("#faceThumb");
+        const ageText = $("#ageText");
+        const snapBtn = $("#snapBtn");
+        const retakeBtn = $("#retakeBtn");
+        const toastEl = $("#toast");
+
+        let stream = null;
+        let modelsLoaded = false;
+        let toastTimer = null;
+
+        function setView(step) {
+            const showCamera = step === 'camera';
+            cameraStep.setAttribute('aria-hidden', showCamera ? 'false' : 'true');
+            resultStep.setAttribute('aria-hidden', showCamera ? 'true' : 'false');
+        }
+        async function viewSwap(step) {
+            if (document.startViewTransition) {
+                await document.startViewTransition(() => setView(step)).finished;
+            } else setView(step);
+        }
+
+        async function startCamera() {
+            if (stream) return;
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        facingMode: 'user'
+                    },
+                    audio: false
+                });
+                video.srcObject = stream;
+            } catch (e) {
+                console.warn('카메라 접근 실패:', e);
+            }
+        }
+
+        function stopCamera() {
+            if (stream) {
+                stream.getTracks().forEach(t => t.stop());
+                stream = null;
+            }
+        }
+        async function ensureModels() {
+            if (modelsLoaded) return;
+            const MODEL_URL = './models';
+            await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+            await faceapi.nets.ageGenderNet.loadFromUri(MODEL_URL);
+            modelsLoaded = true;
+        }
+
+        function showToast(message, {
+            duration = 2200
+        } = {}) {
+            if (!toastEl) return;
+            toastEl.textContent = message;
+            toastEl.classList.remove('hide', 'show');
+            void toastEl.offsetWidth;
+            toastEl.classList.add('show');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toastEl.classList.remove('show');
+                toastEl.classList.add('hide');
+            }, duration);
+        }
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            setView('camera');
+            ensureModels();
+            startCamera();
+        });
+
+        function makeKeyClickable(el, handler) {
+            on(el, 'keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handler();
+                }
+            });
+        }
+
+        async function takeSnap() {
+            const w = video.videoWidth,
+                h = video.videoHeight;
+            if (!w || !h) return;
+
+            snapBtn.style.pointerEvents = 'none';
+
+            frameCanvas.width = w;
+            frameCanvas.height = h;
+            const ctx = frameCanvas.getContext('2d');
+            ctx.save();
+            ctx.translate(w, 0);
+            ctx.scale(-1, 1);
+            ctx.drawImage(video, 0, 0, w, h);
+            ctx.restore();
+
+            if (!modelsLoaded) await ensureModels();
+
+            const det = await faceapi
+                .detectSingleFace(frameCanvas, new faceapi.TinyFaceDetectorOptions({
+                    scoreThreshold: 0.5
+                }))
+                .withAgeAndGender();
+
+            snapBtn.style.pointerEvents = '';
+
+            if (!det) {
+                showToast('얼굴이 인식되지 않았어요');
+                return;
+            }
+
+            const box = det.detection.box;
+            const cx = box.x + box.width / 2;
+            const cy = box.y + box.height / 2;
+            const faceSize = Math.max(box.width, box.height);
+
+            const OVERSCAN = 1.6;
+            let side = Math.round(faceSize * OVERSCAN);
+
+            side = Math.max(10, Math.min(side, w, h));
+            let sx = Math.round(cx - side / 2);
+            let sy = Math.round(cy - side / 2);
+            if (sx < 0) sx = 0;
+            if (sy < 0) sy = 0;
+            if (sx + side > w) sx = w - side;
+            if (sy + side > h) sy = h - side;
+
+            const MAX_SIDE = 640;
+            const DEST = Math.min(MAX_SIDE, side);
+
+            const crop = document.createElement('canvas');
+            crop.width = DEST;
+            crop.height = DEST;
+            const cctx = crop.getContext('2d');
+            cctx.drawImage(frameCanvas, sx, sy, side, side, 0, 0, DEST, DEST);
+
+            const faceCropDataURL = crop.toDataURL('image/png');
+
+            faceThumb.src = faceCropDataURL;
+            const estimatedAge = Math.round(det.age);
+
+            ageText.innerHTML = `당신의 얼굴은<br><span class="age-number">${estimatedAge}세</span><br>입니다.`;
+
+            stopCamera();
+            await viewSwap('result');
+        }
+
+        async function retake() {
+            faceThumb.src = '';
+            ageText.textContent = '';
+            await viewSwap('camera');
+            startCamera();
+        }
+
+        on(snapBtn, 'click', takeSnap);
+        on(retakeBtn, 'click', retake);
+        makeKeyClickable(snapBtn, takeSnap);
+        makeKeyClickable(retakeBtn, retake);
+    </script>
+</body>
+</html>
